@@ -261,3 +261,5 @@ const s = StyleSheet.create({
   emptyTitle:  { fontSize: 17, fontWeight: '700', color: Colors.fg, marginBottom: 6 },
   emptySub:    { fontSize: 13, color: Colors.fg2, textAlign: 'center' },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';

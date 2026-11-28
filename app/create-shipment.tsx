@@ -358,3 +358,6 @@ const styles = StyleSheet.create({
   primaryBtn: { height: 48, borderRadius: 12, backgroundColor: '#3B82F6', alignItems: 'center', justifyContent: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });
+
+// Route-level error boundary — catches crashes inside this modal only
+export { ErrorBoundary } from '../components/ErrorBoundary';

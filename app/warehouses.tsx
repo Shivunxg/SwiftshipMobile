@@ -231,3 +231,5 @@ const styles = StyleSheet.create({
   link: { fontSize: 12, fontWeight: '600', color: '#3B82F6' },
   delete: { fontSize: 12, fontWeight: '600', color: '#DC2626' },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';

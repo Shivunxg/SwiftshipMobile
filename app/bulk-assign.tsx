@@ -379,3 +379,5 @@ const s = StyleSheet.create({
   nextBtn:      { backgroundColor: Colors.accent, borderRadius: 16, padding: 16, alignItems: 'center' },
   nextBtnTxt:   { color: '#fff', fontSize: 14, fontWeight: '700' },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';

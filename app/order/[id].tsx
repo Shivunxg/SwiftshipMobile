@@ -207,3 +207,5 @@ const s = StyleSheet.create({
   cta:           { flexDirection: 'row', gap: 8, padding: 16 },
   ctaBtn:        { flex: 1, padding: 14, borderRadius: 14, alignItems: 'center' },
 });
+
+export { ErrorBoundary } from '../../components/ErrorBoundary';
