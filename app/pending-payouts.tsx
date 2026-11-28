@@ -1,13 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  ActivityIndicator, Alert, ScrollView,
+  ActivityIndicator, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { fmtINR, fmtDate } from '../lib/format';
-import { usePayouts, useReleasePayoutMutation } from '../hooks/useOrders';
+import { usePayouts } from '../hooks/useOrders';
 import type { Payout } from '../lib/types';
 
 type ViewMode = 'list' | 'batched';
@@ -47,8 +47,8 @@ const pill = StyleSheet.create({
   penTxt:   { color: Colors.warning },
 });
 
-function PayoutRow({ item, onRelease, onDetail }: {
-  item: Payout; onRelease: (p: Payout) => void; onDetail: (p: Payout) => void;
+function PayoutRow({ item, onDetail }: {
+  item: Payout; onDetail: (p: Payout) => void;
 }) {
   const expectedDate = isoDate(addDays(item.createdAt, 7));
   return (
@@ -65,11 +65,6 @@ function PayoutRow({ item, onRelease, onDetail }: {
       <View style={pr.right}>
         <Text style={pr.amount}>₹{fmtINR(item.amount)}</Text>
         <StatusPill status={item.status} />
-        {item.status === 'PENDING' && (
-          <TouchableOpacity style={pr.releaseBtn} onPress={() => onRelease(item)}>
-            <Text style={pr.releaseTxt}>Release</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </TouchableOpacity>
   );
@@ -89,8 +84,8 @@ const pr = StyleSheet.create({
   releaseTxt: { fontSize: 10, fontWeight: '700', color: Colors.accent },
 });
 
-function BatchedView({ payouts, onRelease, onDetail }: {
-  payouts: Payout[]; onRelease: (p: Payout) => void; onDetail: (p: Payout) => void;
+function BatchedView({ payouts, onDetail }: {
+  payouts: Payout[]; onDetail: (p: Payout) => void;
 }) {
   const groups = useMemo(() => {
     const g: Record<string, Payout[]> = {};
@@ -122,7 +117,7 @@ function BatchedView({ payouts, onRelease, onDetail }: {
             <View style={bv.card}>
               {items.map((item, i) => (
                 <View key={item.id}>
-                  <PayoutRow item={item} onRelease={onRelease} onDetail={onDetail} />
+                  <PayoutRow item={item} onDetail={onDetail} />
                   {i < items.length - 1 && <View style={bv.sep} />}
                 </View>
               ))}
@@ -150,7 +145,6 @@ const bv = StyleSheet.create({
 export default function PendingPayoutsScreen() {
   const router = useRouter();
   const { data: payouts, isLoading, refetch, isRefetching } = usePayouts();
-  const releaseMut = useReleasePayoutMutation();
   const [mode, setMode] = useState<ViewMode>('list');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
 
@@ -158,18 +152,7 @@ export default function PendingPayoutsScreen() {
   const pending      = all.filter(p => p.status === 'PENDING');
   const cashCollected= all.filter(p => p.status === 'CASH_COLLECTED');
   const released     = all.filter(p => p.status === 'PROCESSED');
-  // All totals computed from the SAME amount field displayed on each row — no discrepancy
   const totalQueue   = all.reduce((s, p) => s + p.amount, 0);
-  const totalPending = pending.reduce((s, p) => s + p.amount, 0);
-
-  const confirmRelease = (p: Payout) => Alert.alert(
-    'Release Payout',
-    `Release ₹${fmtINR(p.amount)} for Order #${p.orderId}?\n\nFunds will be credited to your bank account within 1–2 business days.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Release', onPress: () => releaseMut.mutate(p.id) },
-    ]
-  );
 
   const goToDetail = (p: Payout) => router.push(`/payout/${p.id}` as any);
 
@@ -240,12 +223,12 @@ export default function PendingPayoutsScreen() {
       </View>
 
       {mode === 'batched' ? (
-        <BatchedView payouts={filtered} onRelease={confirmRelease} onDetail={goToDetail} />
+        <BatchedView payouts={filtered} onDetail={goToDetail} />
       ) : (
         <FlatList
           data={filtered}
           keyExtractor={p => String(p.id)}
-          renderItem={({ item }) => <PayoutRow item={item} onRelease={confirmRelease} onDetail={goToDetail} />}
+          renderItem={({ item }) => <PayoutRow item={item} onDetail={goToDetail} />}
           onRefresh={() => { refetch(); }}
           refreshing={isRefetching}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.border }} />}

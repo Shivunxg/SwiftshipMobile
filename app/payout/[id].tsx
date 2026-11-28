@@ -113,11 +113,11 @@ export default function PayoutDetailScreen() {
       done:  isCashCollected,
     },
     {
-      label: 'Funds Remitted to Merchant',
+      label: 'Settled via Bank Transfer (T+2 Days)',
       sub:   isRemitted
         ? `Settled ${fmtDate(detail.releasedAt)}`
         : detail.expectedDate
-          ? `Expected by ${fmtDate(detail.expectedDate)}`
+          ? `Expected by ${fmtDate(detail.expectedDate)} (Postpaid Credit terms)`
           : 'Pending courier confirmation',
       done:  isRemitted,
     },
@@ -206,6 +206,19 @@ export default function PayoutDetailScreen() {
           <Timeline steps={lifecycleSteps} />
         </View>
 
+        {/* Bank Transfer Remittance Schedule */}
+        <View style={s.infoCard}>
+          <View style={s.infoCardIcon}>
+            <Text style={{ fontSize: 20 }}>🏛️</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.infoCardTitle}>Bank Transfer Remittance Schedule</Text>
+            <Text style={s.infoCardBody}>
+              All COD payouts are settled via bank transfer (NEFT/IMPS) as per your committed seller settlement date. Once finance marks the batch settled in SwiftShip, the status updates automatically here and moves to Processed.
+            </Text>
+          </View>
+        </View>
+
         {detail.remark ? (
           <>
             <Text style={s.sectionHead}>REMARKS</Text>
@@ -261,6 +274,11 @@ const s = StyleSheet.create({
   timelineSub:     { fontSize: 11, color: Colors.fg2, lineHeight: 16 },
 
   remarkTxt:   { fontSize: 13, color: Colors.fg2, paddingVertical: 12, lineHeight: 20 },
+
+  infoCard:      { flexDirection: 'row', gap: 12, marginHorizontal: 16, marginTop: 6, marginBottom: 10, backgroundColor: Colors.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: Colors.border },
+  infoCardIcon:  { width: 40, height: 40, borderRadius: 10, backgroundColor: Colors.accentDim, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  infoCardTitle: { fontSize: 13, fontWeight: '700', color: Colors.fg, marginBottom: 6 },
+  infoCardBody:  { fontSize: 12, color: Colors.fg2, lineHeight: 18 },
 
   errorBox:    { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   errorTxt:    { fontSize: 15, color: Colors.fg2, marginBottom: 20 },
