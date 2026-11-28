@@ -73,7 +73,10 @@ export default function OrderDetail() {
             <TouchableOpacity style={[s.contactBtn, { backgroundColor: Colors.accentDim }]} onPress={() => Linking.openURL(`tel:+91${order.receiverPhone}`)}>
               <Text style={{ fontSize: 20 }}>📞</Text><Text style={[s.contactBtnLbl, { color: Colors.accent }]}>Call</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[s.contactBtn, { backgroundColor: Colors.purpleDim }]}>
+            <TouchableOpacity
+              style={[s.contactBtn, { backgroundColor: Colors.purpleDim }]}
+              onPress={() => Linking.openURL(`sms:+91${order.receiverPhone}?body=Your%20order%20is%20on%20the%20way.%20Track%20at%20https://swiftship.sendit.co.in/track/${order.awbNumber ?? order.orderNumber}`)}
+            >
               <Text style={{ fontSize: 20 }}>💬</Text><Text style={[s.contactBtnLbl, { color: Colors.purple }]}>SMS</Text>
             </TouchableOpacity>
           </View>
@@ -150,7 +153,15 @@ export default function OrderDetail() {
             <TouchableOpacity style={[s.ctaBtn, { backgroundColor: Colors.errorDim }]} onPress={initiateRTO}>
               <Text style={{ color: Colors.error, fontWeight: '700', fontSize: 13 }}>Initiate RTO</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[s.ctaBtn, { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border }]}>
+            <TouchableOpacity
+              style={[s.ctaBtn, { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border }]}
+              onPress={() => {
+                const url = order.awbNumber
+                  ? `https://app.swiftship.sendit.co.in/track/${order.awbNumber}`
+                  : `https://app.swiftship.sendit.co.in/track/order/${order.orderNumber}`;
+                Linking.openURL(url);
+              }}
+            >
               <Text style={{ color: Colors.fg, fontWeight: '600', fontSize: 13 }}>Share Tracking</Text>
             </TouchableOpacity>
           </View>
