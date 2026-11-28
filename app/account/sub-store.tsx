@@ -4,168 +4,134 @@ import {
   ActivityIndicator, Linking, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
 import { Colors } from '../../constants/colors';
-import { api } from '../../lib/api';
+import { useOrders } from '../../hooks/useOrders';
 
-interface Channel {
-  id: number;
-  platform: string;
-  storeName: string;
-  storeUrl?: string;
-  status: 'ACTIVE' | 'INACTIVE' | 'PENDING';
-  ordersSync: number;
-  lastSync?: string;
-}
-
-function useChannels() {
-  return useQuery<Channel[]>({
-    queryKey: ['channels'],
-    queryFn: () =>
-      api.get('/api/channels').then(r => {
-        const list = Array.isArray(r.data) ? r.data : r.data?.content ?? r.data?.data ?? [];
-        return list as Channel[];
-      }),
-    staleTime: 60_000,
-  });
-}
-
-const PLATFORM_META: Record<string, { color: string; icon: string; desc: string }> = {
-  SHOPIFY:     { color: '#96BF48', icon: '🛍️', desc: 'Auto-sync orders from your Shopify store' },
-  WOOCOMMERCE: { color: '#7F54B3', icon: '🛒', desc: 'Connect your WordPress WooCommerce store' },
-  WIX:         { color: '#0C6EFC', icon: '🌐', desc: 'Sync orders from your Wix eCommerce store' },
-  AMAZON:      { color: '#FF9900', icon: '📦', desc: 'Fulfil Amazon marketplace orders via SwiftShip' },
-  FLIPKART:    { color: '#2874F0', icon: '🏪', desc: 'Manage Flipkart seller orders & shipments' },
-  MEESHO:      { color: '#9B59B6', icon: '👗', desc: 'Sync Meesho supplier orders automatically' },
-  UNICOMMERCE: { color: '#E84855', icon: '🔄', desc: 'OMS integration via Unicommerce' },
-  MANUAL:      { color: Colors.accent, icon: '📋', desc: 'Manually uploaded orders via CSV / API' },
+// Only platforms available in the SwiftShip webapp
+const PLATFORMS: Record<string, { name: string; color: string; icon: string; desc: string }> = {
+  SHOPIFY:     { name: 'Shopify',     color: '#96BF48', icon: '🛍️', desc: 'Auto-sync orders from your Shopify store' },
+  WOOCOMMERCE: { name: 'WooCommerce', color: '#7F54B3', icon: '🛒', desc: 'Connect your WordPress WooCommerce store' },
+  WIX:         { name: 'Wix',         color: '#0C6EFC', icon: '🌐', desc: 'Sync orders from your Wix eCommerce store' },
+  AMAZON:      { name: 'Amazon',      color: '#FF9900', icon: '📦', desc: 'Fulfil Amazon marketplace orders via SwiftShip' },
+  MEESHO:      { name: 'Meesho',      color: '#9B59B6', icon: '👗', desc: 'Sync Meesho supplier orders automatically' },
 };
 
-function getMetaForPlatform(platform: string) {
-  const key = Object.keys(PLATFORM_META).find(k => platform.toUpperCase().includes(k)) ?? 'MANUAL';
-  return PLATFORM_META[key];
+// Infer channel key from channelCode or orderNumber prefix
+function detectChannelKey(channelCode: string | null, orderNumber: string): string | null {
+  const src = (channelCode ?? orderNumber ?? '').toUpperCase();
+  if (src.includes('WIX'))         return 'WIX';
+  if (src.includes('SHOPIFY'))     return 'SHOPIFY';
+  if (src.includes('WOO'))         return 'WOOCOMMERCE';
+  if (src.includes('AMAZON') || src.startsWith('AMZN') || src.startsWith('AMZ-')) return 'AMAZON';
+  if (src.includes('MEESHO'))      return 'MEESHO';
+  return null;
 }
 
-const AVAILABLE_PLATFORMS = [
-  { key: 'SHOPIFY',     name: 'Shopify' },
-  { key: 'WOOCOMMERCE', name: 'WooCommerce' },
-  { key: 'WIX',         name: 'Wix' },
-  { key: 'AMAZON',      name: 'Amazon Seller' },
-  { key: 'FLIPKART',    name: 'Flipkart' },
-  { key: 'MEESHO',      name: 'Meesho' },
-  { key: 'UNICOMMERCE', name: 'Unicommerce OMS' },
-];
+function useDetectedChannels() {
+  const { data: orders, isLoading } = useOrders();
+  if (!orders) return { channels: [], orderCounts: {}, isLoading };
 
-function ChannelCard({ channel }: { channel: Channel }) {
-  const meta = getMetaForPlatform(channel.platform);
-  const statusColor = channel.status === 'ACTIVE' ? Colors.success : channel.status === 'PENDING' ? Colors.warning : Colors.fg3;
+  // Count how many orders came from each channel
+  const orderCounts: Record<string, number> = {};
+  for (const o of orders) {
+    const key = detectChannelKey(o.channelCode, o.orderNumber);
+    if (key) orderCounts[key] = (orderCounts[key] ?? 0) + 1;
+  }
 
+  const channels = Object.keys(orderCounts).filter(k => PLATFORMS[k]);
+  return { channels, orderCounts, isLoading };
+}
+
+function ConnectedCard({ platformKey, orderCount }: { platformKey: string; orderCount: number }) {
+  const p = PLATFORMS[platformKey];
   return (
     <View style={s.channelCard}>
-      <View style={[s.channelIcon, { backgroundColor: meta.color + '20' }]}>
-        <Text style={{ fontSize: 24 }}>{meta.icon}</Text>
+      <View style={[s.channelIcon, { backgroundColor: p.color + '22' }]}>
+        <Text style={{ fontSize: 24 }}>{p.icon}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <View style={s.channelTop}>
-          <Text style={s.channelName}>{channel.storeName || channel.platform}</Text>
-          <View style={[s.statusBadge, { backgroundColor: statusColor + '20' }]}>
-            <Text style={[s.statusTxt, { color: statusColor }]}>
-              {channel.status === 'ACTIVE' ? '● Live' : channel.status === 'PENDING' ? '◐ Pending' : '○ Inactive'}
-            </Text>
+          <Text style={s.channelName}>{p.name}</Text>
+          <View style={s.liveBadge}>
+            <Text style={s.liveTxt}>● Live</Text>
           </View>
         </View>
-        {channel.storeUrl ? (
-          <Text style={s.channelUrl} numberOfLines={1}>{channel.storeUrl}</Text>
-        ) : null}
-        <View style={s.channelStats}>
-          <Text style={s.channelStatTxt}>{channel.ordersSync ?? 0} orders synced</Text>
-          {channel.lastSync ? (
-            <Text style={s.channelStatTxt}>· Last sync: {new Date(channel.lastSync).toLocaleDateString()}</Text>
-          ) : null}
-        </View>
+        <Text style={s.channelDesc}>{p.desc}</Text>
+        <Text style={s.orderCount}>{orderCount} order{orderCount !== 1 ? 's' : ''} synced</Text>
       </View>
     </View>
   );
 }
 
-function PlatformTile({ name, icon, color, onConnect }: {
-  name: string; icon: string; color: string; onConnect: () => void;
-}) {
+function PlatformTile({ platformKey, onConnect }: { platformKey: string; onConnect: () => void }) {
+  const p = PLATFORMS[platformKey];
   return (
     <TouchableOpacity style={s.platformTile} onPress={onConnect} activeOpacity={0.75}>
-      <View style={[s.platformIcon, { backgroundColor: color + '20' }]}>
-        <Text style={{ fontSize: 22 }}>{icon}</Text>
+      <View style={[s.platformIcon, { backgroundColor: p.color + '22' }]}>
+        <Text style={{ fontSize: 22 }}>{p.icon}</Text>
       </View>
-      <Text style={s.platformName}>{name}</Text>
+      <Text style={s.platformName}>{p.name}</Text>
       <Text style={s.platformCta}>Connect →</Text>
     </TouchableOpacity>
   );
 }
 
 export default function ChannelIntegrationsScreen() {
-  const { data: channels, isLoading, refetch } = useChannels();
-  const handleConnect = (platformKey: string, platformName: string) => {
+  const { channels: connectedKeys, orderCounts, isLoading } = useDetectedChannels();
+
+  const unconnectedKeys = Object.keys(PLATFORMS).filter(k => !connectedKeys.includes(k));
+
+  function handleConnect(key: string) {
+    const p = PLATFORMS[key];
     Alert.alert(
-      `Connect ${platformName}`,
-      `You'll be redirected to the web dashboard to complete the ${platformName} integration setup.`,
+      `Connect ${p.name}`,
+      `You'll be taken to the web dashboard to complete the ${p.name} integration.`,
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Open Dashboard',
-          onPress: () => Linking.openURL(`https://app.swiftship.sendit.co.in/channels/connect/${platformKey.toLowerCase()}`),
-        },
+        { text: 'Open Dashboard', onPress: () => Linking.openURL(`https://app.swiftship.sendit.co.in/channels/connect/${key.toLowerCase()}`) },
       ]
     );
-  };
-
-  const connectedKeys = new Set((channels ?? []).map(c => c.platform.toUpperCase()));
+  }
 
   return (
     <SafeAreaView style={s.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View style={s.headerSection}>
-          <Text style={s.headerTitle}>Sales Channels & OMS</Text>
+          <Text style={s.headerTitle}>Sales Channels</Text>
           <Text style={s.headerSub}>Connect your storefronts. Orders sync automatically to SwiftShip.</Text>
         </View>
 
-        {/* Connected channels */}
+        {/* Connected channels detected from live order data */}
         {isLoading ? (
           <ActivityIndicator color={Colors.accent} style={{ marginVertical: 32 }} />
-        ) : channels && channels.length > 0 ? (
+        ) : connectedKeys.length > 0 ? (
           <View style={s.section}>
-            <Text style={s.sectionLabel}>Connected Channels</Text>
-            {channels.map(ch => (
-              <ChannelCard key={ch.id} channel={ch} />
+            <Text style={s.sectionLabel}>Connected ({connectedKeys.length})</Text>
+            {connectedKeys.map(key => (
+              <ConnectedCard key={key} platformKey={key} orderCount={orderCounts[key] ?? 0} />
             ))}
           </View>
         ) : (
           <View style={s.emptyBox}>
             <Text style={{ fontSize: 32, marginBottom: 10 }}>🔗</Text>
-            <Text style={s.emptyTitle}>No channels connected yet</Text>
-            <Text style={s.emptySub}>Connect a storefront below to start syncing orders automatically.</Text>
+            <Text style={s.emptyTitle}>No channels detected</Text>
+            <Text style={s.emptySub}>Connect a storefront below, or start sending orders through a connected platform.</Text>
           </View>
         )}
 
-        {/* Available platforms */}
-        <View style={s.section}>
-          <Text style={s.sectionLabel}>Available Integrations</Text>
-          <View style={s.platformGrid}>
-            {AVAILABLE_PLATFORMS.map(p => {
-              const meta = PLATFORM_META[p.key];
-              return (
-                <PlatformTile
-                  key={p.key}
-                  name={p.name}
-                  icon={meta.icon}
-                  color={meta.color}
-                  onConnect={() => handleConnect(p.key, p.name)}
-                />
-              );
-            })}
+        {/* Available platforms to connect */}
+        {unconnectedKeys.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionLabel}>Available Integrations</Text>
+            <View style={s.platformGrid}>
+              {unconnectedKeys.map(key => (
+                <PlatformTile key={key} platformKey={key} onConnect={() => handleConnect(key)} />
+              ))}
+            </View>
           </View>
-        </View>
+        )}
 
-        {/* Info card */}
+        {/* How it works */}
         <View style={s.infoCard}>
           <Text style={s.infoTitle}>How it works</Text>
           {[
@@ -194,15 +160,14 @@ const s = StyleSheet.create({
   section:       { marginHorizontal: 16, marginTop: 16 },
   sectionLabel:  { fontSize: 11, fontWeight: '700', color: Colors.fg2, textTransform: 'uppercase', letterSpacing: 0.7, marginBottom: 10 },
 
-  channelCard:   { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 14, padding: 13, marginBottom: 10, borderWidth: 1, borderColor: Colors.border, gap: 12, alignItems: 'center' },
-  channelIcon:   { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  channelTop:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  channelCard:   { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 14, padding: 13, marginBottom: 10, borderWidth: 1, borderColor: Colors.border, gap: 12, alignItems: 'flex-start' },
+  channelIcon:   { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  channelTop:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
   channelName:   { fontSize: 14, fontWeight: '700', color: Colors.fg },
-  channelUrl:    { fontSize: 11, color: Colors.fg3, marginBottom: 4 },
-  channelStats:  { flexDirection: 'row', gap: 4 },
-  channelStatTxt:{ fontSize: 11, color: Colors.fg2 },
-  statusBadge:   { borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
-  statusTxt:     { fontSize: 10, fontWeight: '700' },
+  channelDesc:   { fontSize: 11, color: Colors.fg2, marginBottom: 4, lineHeight: 16 },
+  orderCount:    { fontSize: 11, color: Colors.fg3 },
+  liveBadge:     { backgroundColor: Colors.successDim ?? '#dcfce7', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  liveTxt:       { fontSize: 10, fontWeight: '700', color: Colors.success },
 
   emptyBox:      { margin: 16, backgroundColor: Colors.surface, borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
   emptyTitle:    { fontSize: 15, fontWeight: '700', color: Colors.fg, marginBottom: 6, textAlign: 'center' },
