@@ -100,7 +100,7 @@ export default function Dashboard() {
       >
         {/* Header */}
         <View style={s.topBar}>
-          <View>
+          <View style={s.topLeft}>
             <Text style={s.greetTxt}>{name} · Admin</Text>
             <Text style={s.nameTxt}>Shipment Overview</Text>
           </View>
@@ -199,6 +199,7 @@ const s = StyleSheet.create({
   safe:           { flex: 1, backgroundColor: Colors.bg },
 
   topBar:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 8 },
+  topLeft:        { flex: 1, minWidth: 0 },
   greetTxt:       { fontSize: 11, color: Colors.fg2, marginBottom: 2 },
   nameTxt:        { fontSize: 22, fontWeight: '800', color: Colors.fg, letterSpacing: -0.3 },
   topActions:     { flexDirection: 'row', gap: 6, marginTop: 4, flexShrink: 0 },

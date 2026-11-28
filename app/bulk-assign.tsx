@@ -9,7 +9,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Colors } from '../constants/colors';
 import { fmtDate } from '../lib/format';
 import { useOrders, useBulkAssignCourier } from '../hooks/useOrders';
-import { useAuth } from '../lib/auth-store';
 import { api } from '../lib/api';
 import type { Order } from '../lib/types';
 
@@ -38,19 +37,19 @@ function brandBg(code: string): string {
 }
 
 function useCouriersForTenant() {
-  const { tenantId } = useAuth();
   return useQuery<CourierOption[]>({
-    queryKey: ['couriers-bulk', tenantId],
-    queryFn: () => api.get(`/api/couriers/merchant/${tenantId}`).then(r =>
-      (r.data as any[]).filter(c => c.enabled).map(c => ({
+    queryKey: ['couriers-bulk'],
+    queryFn: () => api.get('/api/couriers/merchant').then(r => {
+      const list = Array.isArray(r.data) ? r.data : r.data?.content ?? r.data?.data ?? [];
+      return (list as any[]).filter(c => c.enabled).map(c => ({
         courierId: c.id,
         courierName: c.name,
         courierCode: c.code,
         serviceType: c.serviceType,
         totalRate: c.baseRate ?? 0,
-      }))
-    ),
-    enabled: !!tenantId,
+      }));
+    }),
+    staleTime: 60_000,
   });
 }
 
@@ -380,3 +379,5 @@ const s = StyleSheet.create({
   nextBtn:      { backgroundColor: Colors.accent, borderRadius: 16, padding: 16, alignItems: 'center' },
   nextBtnTxt:   { color: '#fff', fontSize: 14, fontWeight: '700' },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';

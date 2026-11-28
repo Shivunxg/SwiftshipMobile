@@ -1,16 +1,17 @@
 import React, { useState, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet, TouchableOpacity,
-  ActivityIndicator, Alert, ScrollView,
+  ActivityIndicator, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '../constants/colors';
 import { fmtINR, fmtDate } from '../lib/format';
-import { usePayouts, useReleasePayoutMutation } from '../hooks/useOrders';
+import { usePayouts } from '../hooks/useOrders';
 import type { Payout } from '../lib/types';
 
 type ViewMode = 'list' | 'batched';
+type StatusFilter = 'All' | 'PENDING' | 'CASH_COLLECTED' | 'PROCESSED';
 
 function addDays(iso: string | null | undefined, days: number): Date | null {
   if (!iso) return null;
@@ -46,8 +47,8 @@ const pill = StyleSheet.create({
   penTxt:   { color: Colors.warning },
 });
 
-function PayoutRow({ item, onRelease, onDetail }: {
-  item: Payout; onRelease: (p: Payout) => void; onDetail: (p: Payout) => void;
+function PayoutRow({ item, onDetail }: {
+  item: Payout; onDetail: (p: Payout) => void;
 }) {
   const expectedDate = isoDate(addDays(item.createdAt, 7));
   return (
@@ -64,11 +65,6 @@ function PayoutRow({ item, onRelease, onDetail }: {
       <View style={pr.right}>
         <Text style={pr.amount}>₹{fmtINR(item.amount)}</Text>
         <StatusPill status={item.status} />
-        {item.status === 'PENDING' && (
-          <TouchableOpacity style={pr.releaseBtn} onPress={() => onRelease(item)}>
-            <Text style={pr.releaseTxt}>Release</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </TouchableOpacity>
   );
@@ -88,8 +84,8 @@ const pr = StyleSheet.create({
   releaseTxt: { fontSize: 10, fontWeight: '700', color: Colors.accent },
 });
 
-function BatchedView({ payouts, onRelease, onDetail }: {
-  payouts: Payout[]; onRelease: (p: Payout) => void; onDetail: (p: Payout) => void;
+function BatchedView({ payouts, onDetail }: {
+  payouts: Payout[]; onDetail: (p: Payout) => void;
 }) {
   const groups = useMemo(() => {
     const g: Record<string, Payout[]> = {};
@@ -121,7 +117,7 @@ function BatchedView({ payouts, onRelease, onDetail }: {
             <View style={bv.card}>
               {items.map((item, i) => (
                 <View key={item.id}>
-                  <PayoutRow item={item} onRelease={onRelease} onDetail={onDetail} />
+                  <PayoutRow item={item} onDetail={onDetail} />
                   {i < items.length - 1 && <View style={bv.sep} />}
                 </View>
               ))}
@@ -149,24 +145,18 @@ const bv = StyleSheet.create({
 export default function PendingPayoutsScreen() {
   const router = useRouter();
   const { data: payouts, isLoading, refetch, isRefetching } = usePayouts();
-  const releaseMut = useReleasePayoutMutation();
   const [mode, setMode] = useState<ViewMode>('list');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
 
   const all = payouts ?? [];
-  const pending  = all.filter(p => p.status === 'PENDING');
-  const released = all.filter(p => p.status === 'PROCESSED' || p.status === 'CASH_COLLECTED');
-  const totalPending = pending.reduce((s, p) => s + p.amount, 0);
-
-  const confirmRelease = (p: Payout) => Alert.alert(
-    'Release Payout',
-    `Release ₹${fmtINR(p.amount)} for Order #${p.orderId}?\n\nFunds will be credited to your bank account within 1–2 business days.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Release', onPress: () => releaseMut.mutate(p.id) },
-    ]
-  );
+  const pending      = all.filter(p => p.status === 'PENDING');
+  const cashCollected= all.filter(p => p.status === 'CASH_COLLECTED');
+  const released     = all.filter(p => p.status === 'PROCESSED');
+  const totalQueue   = all.reduce((s, p) => s + p.amount, 0);
 
   const goToDetail = (p: Payout) => router.push(`/payout/${p.id}` as any);
+
+  const filtered = statusFilter === 'All' ? all : all.filter(p => p.status === statusFilter);
 
   if (isLoading) return <ActivityIndicator color={Colors.accent} style={{ flex: 1, backgroundColor: Colors.bg }} />;
 
@@ -180,22 +170,40 @@ export default function PendingPayoutsScreen() {
         <Text style={s.title}>Pending Payouts</Text>
       </View>
 
-      {/* Summary strip */}
-      <View style={s.summaryStrip}>
-        <View style={s.sumItem}>
-          <Text style={[s.sumVal, { color: Colors.warning }]}>₹{fmtINR(totalPending)}</Text>
-          <Text style={s.sumLbl}>Pending</Text>
+      {/* COD Reconciliation stat cards — all computed from actual payout list */}
+      <View style={s.statGrid}>
+        <View style={s.statCard}>
+          <Text style={s.statLbl}>TOTAL COD QUEUE</Text>
+          <Text style={[s.statVal, { color: Colors.accent }]}>₹{fmtINR(totalQueue)}</Text>
         </View>
-        <View style={s.sumDiv} />
-        <View style={s.sumItem}>
-          <Text style={[s.sumVal, { color: Colors.fg }]}>{pending.length}</Text>
-          <Text style={s.sumLbl}>Orders</Text>
+        <View style={s.statCard}>
+          <Text style={s.statLbl}>REMITTANCE COUNT</Text>
+          <Text style={[s.statVal, { color: Colors.fg }]}>{all.length}</Text>
         </View>
-        <View style={s.sumDiv} />
-        <View style={s.sumItem}>
-          <Text style={[s.sumVal, { color: Colors.success }]}>{released.length}</Text>
-          <Text style={s.sumLbl}>Released</Text>
+        <View style={s.statCard}>
+          <Text style={s.statLbl}>CASH COLLECTED</Text>
+          <Text style={[s.statVal, { color: Colors.warning }]}>{cashCollected.length}</Text>
         </View>
+        <View style={s.statCard}>
+          <Text style={s.statLbl}>SETTLED TO MERCHANT</Text>
+          <Text style={[s.statVal, { color: Colors.success }]}>{released.length}</Text>
+        </View>
+      </View>
+
+      {/* Status filter tabs */}
+      <View style={s.filterRow}>
+        {(['All', 'PENDING', 'CASH_COLLECTED', 'PROCESSED'] as StatusFilter[]).map(f => (
+          <TouchableOpacity
+            key={f}
+            style={[s.filterChip, statusFilter === f && s.filterChipOn]}
+            onPress={() => setStatusFilter(f)}
+            activeOpacity={0.7}
+          >
+            <Text style={[s.filterTxt, statusFilter === f && s.filterTxtOn]}>
+              {f === 'All' ? `All (${all.length})` : f === 'PENDING' ? `Pending (${pending.length})` : f === 'CASH_COLLECTED' ? `Cash Collected (${cashCollected.length})` : `Processed (${released.length})`}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* View mode toggle */}
@@ -208,19 +216,19 @@ export default function PendingPayoutsScreen() {
             activeOpacity={0.7}
           >
             <Text style={[s.modeTxt, mode === m && s.modeTxtOn]}>
-              {m === 'list' ? 'All Payouts' : 'By Settlement Date'}
+              {m === 'list' ? 'List View' : '7-Day Grouped View'}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
       {mode === 'batched' ? (
-        <BatchedView payouts={all} onRelease={confirmRelease} onDetail={goToDetail} />
+        <BatchedView payouts={filtered} onDetail={goToDetail} />
       ) : (
         <FlatList
-          data={all}
+          data={filtered}
           keyExtractor={p => String(p.id)}
-          renderItem={({ item }) => <PayoutRow item={item} onRelease={confirmRelease} onDetail={goToDetail} />}
+          renderItem={({ item }) => <PayoutRow item={item} onDetail={goToDetail} />}
           onRefresh={() => { refetch(); }}
           refreshing={isRefetching}
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.border }} />}
@@ -244,11 +252,16 @@ const s = StyleSheet.create({
   backBtn:     { fontSize: 26, color: Colors.accent, fontWeight: '300', lineHeight: 30 },
   title:       { fontSize: 17, fontWeight: '700', color: Colors.fg },
 
-  summaryStrip:{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 14, marginBottom: 10, backgroundColor: Colors.surface, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, paddingVertical: 14 },
-  sumItem:     { flex: 1, alignItems: 'center', gap: 3 },
-  sumVal:      { fontSize: 20, fontWeight: '800' },
-  sumLbl:      { fontSize: 10, color: Colors.fg2, fontWeight: '500' },
-  sumDiv:      { width: 1, height: 36, backgroundColor: Colors.border },
+  statGrid:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
+  statCard:    { flex: 1, minWidth: '45%', backgroundColor: Colors.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: Colors.border },
+  statLbl:     { fontSize: 9, fontWeight: '700', color: Colors.fg2, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
+  statVal:     { fontSize: 22, fontWeight: '800' },
+
+  filterRow:   { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingBottom: 10, flexWrap: 'nowrap' },
+  filterChip:  { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  filterChipOn:{ backgroundColor: Colors.accent, borderColor: Colors.accent },
+  filterTxt:   { fontSize: 11, fontWeight: '600', color: Colors.fg2 },
+  filterTxtOn: { color: '#fff' },
 
   modeRow:     { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   modeChip:    { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
@@ -261,3 +274,5 @@ const s = StyleSheet.create({
   emptyTitle:  { fontSize: 17, fontWeight: '700', color: Colors.fg, marginBottom: 6 },
   emptySub:    { fontSize: 13, color: Colors.fg2, textAlign: 'center' },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';

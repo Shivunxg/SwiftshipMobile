@@ -40,7 +40,7 @@ export default function OperationsScreen() {
       </View>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={s.list}
+        contentContainerStyle={[s.list, { paddingBottom: 32 }]}
       >
         {ITEMS.map(item => (
           <TouchableOpacity

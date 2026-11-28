@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/colors';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -11,6 +12,8 @@ function tabIcon(name: IconName, focusedName: IconName) {
 }
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = 60 + insets.bottom;
   return (
     <Tabs screenOptions={{
       headerShown: false,
@@ -18,8 +21,8 @@ export default function TabsLayout() {
         backgroundColor: Colors.surface,
         borderTopColor: Colors.border,
         borderTopWidth: 1,
-        height: 68,
-        paddingBottom: 10,
+        height: tabBarHeight,
+        paddingBottom: insets.bottom + 6,
         paddingTop: 6,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: -2 },

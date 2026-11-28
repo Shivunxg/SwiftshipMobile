@@ -43,7 +43,7 @@ export default function RootLayout() {
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F5F6FA' } }}>
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(tabs)" />
-              {__DEV__ && <Stack.Screen name="__debug" options={{ presentation: 'modal' }} />}
+              <Stack.Screen name="__debug" options={{ presentation: 'modal' }} />
               <Stack.Screen name="order/[id]" options={{ presentation: 'card' }} />
               <Stack.Screen name="account" />
               <Stack.Screen name="create-shipment" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
@@ -51,6 +51,7 @@ export default function RootLayout() {
               <Stack.Screen name="manage-couriers" options={{ presentation: 'card' }} />
               <Stack.Screen name="courier-assignment" options={{ presentation: 'card' }} />
               <Stack.Screen name="pending-payouts" options={{ presentation: 'card' }} />
+              <Stack.Screen name="pending-payouts-grouped" options={{ presentation: 'card' }} />
               <Stack.Screen name="payout/[id]" options={{ presentation: 'card' }} />
               <Stack.Screen name="label-pickup" options={{ presentation: 'card' }} />
               <Stack.Screen name="weight-discrepancy" options={{ presentation: 'card' }} />

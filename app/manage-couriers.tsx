@@ -8,7 +8,6 @@ import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Colors } from '../constants/colors';
 import { fmtDate } from '../lib/format';
-import { useAuth } from '../lib/auth-store';
 import { api } from '../lib/api';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -51,32 +50,34 @@ function getBrand(code: string) {
 }
 
 // ── API hooks ─────────────────────────────────────────────────────────────────
-function useCouriers(tenantId: number) {
+function useCouriers() {
   return useQuery<Courier[]>({
-    queryKey: ['couriers', tenantId],
-    queryFn: () => api.get(`/api/couriers/merchant/${tenantId}`).then(r => r.data),
-    enabled: !!tenantId,
+    queryKey: ['merchant-couriers'],
+    queryFn: () => api.get('/api/couriers/merchant').then(r => {
+      const list = Array.isArray(r.data) ? r.data : r.data?.content ?? r.data?.data ?? [];
+      return list as Courier[];
+    }),
+    staleTime: 30_000,
   });
 }
 
 function useToggleCourier() {
   const qc = useQueryClient();
-  const { tenantId } = useAuth();
   return useMutation({
     mutationFn: ({ courierId, enabled }: { courierId: number; enabled: boolean }) =>
       api.put(`/api/couriers/${courierId}/toggle`, { enabled }),
     onMutate: async ({ courierId, enabled }) => {
-      await qc.cancelQueries({ queryKey: ['couriers', tenantId] });
-      const prev = qc.getQueryData<Courier[]>(['couriers', tenantId]);
-      qc.setQueryData<Courier[]>(['couriers', tenantId], old =>
+      await qc.cancelQueries({ queryKey: ['merchant-couriers'] });
+      const prev = qc.getQueryData<Courier[]>(['merchant-couriers']);
+      qc.setQueryData<Courier[]>(['merchant-couriers'], old =>
         old?.map(c => c.id === courierId ? { ...c, enabled } : c) ?? []
       );
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['couriers', tenantId], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(['merchant-couriers'], ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['couriers', tenantId] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['merchant-couriers'] }),
   });
 }
 
@@ -135,8 +136,7 @@ const CourierRow = React.memo(function CourierRow({
 // ── Main screen ───────────────────────────────────────────────────────────────
 export default function ManageCouriersScreen() {
   const router  = useRouter();
-  const { tenantId } = useAuth();
-  const { data: couriers, isLoading, refetch, isRefetching } = useCouriers(tenantId);
+  const { data: couriers, isLoading, refetch, isRefetching } = useCouriers();
   const toggleMut = useToggleCourier();
 
   const [search, setSearch]   = useState('');
@@ -332,3 +332,5 @@ const s = StyleSheet.create({
   emptyTitle:   { fontSize: 16, fontWeight: '700', color: Colors.fg, marginBottom: 6 },
   emptySub:     { fontSize: 13, color: Colors.fg2, textAlign: 'center', lineHeight: 20 },
 });
+
+export { ErrorBoundary } from '../components/ErrorBoundary';
